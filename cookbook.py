@@ -12,7 +12,7 @@ def load_cookbook_as_markdown(pdf_path: str) -> str:
 
 
 if __name__ == "__main__":
-    # Example usage
-    pdf_path = "./cookbook.pdf"  # Replace with your PDF path
+   
+    pdf_path = "./cookbook.pdf"  
     markdown_content = load_cookbook_as_markdown(pdf_path)
     print(markdown_content)
