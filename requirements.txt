@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+langchain
+langchain-google-genai
+pydantic
+python-dotenv
+pyyaml
+requests
+pymupdf
+matplotlib
+google-cloud-storage
+seaborn
+langchain-core
+pymupdf4llm
