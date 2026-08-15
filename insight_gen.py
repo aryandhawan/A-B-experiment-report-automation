@@ -17,8 +17,8 @@ load_dotenv()
 
 llm = ChatGoogleGenerativeAI(
     model="gemini-3.6-flash",
-    temperature=1.0,      # correct for Gemini 3.0+ — don't lower this
-    max_tokens=None,      # remove the 512 cap given your multi-field structured output
+    temperature=1.0,      
+    max_tokens=None,    
     timeout=None,
     max_retries=2,
     api_key=os.getenv("GEMINI_API_KEY"),
@@ -59,11 +59,48 @@ matching the required output schema."""),
 ])
 
 
+class RepetitionCheck(BaseModel):
+    """A schema for checking if the current experiment is a repeat of a past one."""
+    is_repeat: bool = Field(..., description="True if this experiment is a repeat of a past one, False otherwise")
+    reason: str = Field(..., description="A brief explanation of why this experiment is or isn't a repeat")
+    message: str = Field(..., description="A message to the user about the repeat status, in plain language")
+
+repetion_llm=ChatGoogleGenerativeAI(
+    model="gemini-3.6-flash",
+    max_tokens=None,
+    timeout=None,
+    max_retries=2,
+    api_key=os.getenv("GEMINI_API_KEY"),
+)
+
+repetition_prompt = ChatPromptTemplate.from_messages([
+    ("system", """You check whether a newly requested experiment closely resembles a
+previously run experiment, based on the client's actual logged history below.
+
+Judge similarity based on genuine substance — same page/element/goal being tested, even
+if phrased differently — not superficial keyword overlap.
+
+If you find a close match, produce a natural warning message referencing the SPECIFIC
+matched experiment's date and outcome, so the client can recognize exactly which past
+test you mean. Never invent details not present in the logged history.
+
+If there is no meaningful match, set is_repeat to False and leave the other fields empty."""),
+    ("human", "Past experiment history:\n{memory_history}\n\nNew request:\n{new_request}")
+])
+
+repetion_chain= repetition_prompt | repetion_llm.with_structured_output(RepetitionCheck)
+
+
 
 def generate_insight(cookbook_text: str,experiment_data: str) -> InsightOutput:
     chain = prompt | llm.with_structured_output(InsightOutput)
 
     return chain.invoke(input={ "cookbook_markdown": cookbook_text, "experiment_data": experiment_data })
+
+
+def check_repetition(memory_history: str, new_request: str) -> RepetitionCheck:
+    return repetion_chain.invoke(input={ "memory_history": memory_history, "new_request": new_request })
+
 
 if __name__== '__main__':
     print(generate_insight(
