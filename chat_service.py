@@ -90,3 +90,7 @@ async def get_metrics():
     _cache_loaded = True
     return _metric_name_cache
 
+@app.post("/webhook")
+async def webhook_handler(request: ExperimentResult):
+    send_data=requests.post('https://hook.us2.make.com/g6foyvyrq1pl44eba1gytv9mq3pbd09t',data=ExperimentResult)
+    print("sent sucessfully")
