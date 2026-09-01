@@ -92,5 +92,12 @@ async def get_metrics():
 
 @app.post("/webhook")
 async def webhook_handler(request: ExperimentResult):
-    send_data=requests.post('https://hook.us2.make.com/g6foyvyrq1pl44eba1gytv9mq3pbd09t',data=ExperimentResult)
-    print("sent sucessfully")
+    payload=request.model_dump()
+    try:
+        send_data = requests.post(os.getenv('MAKE_WEBHOOK_URL'), json=payload, timeout=30)
+        send_data.raise_for_status()
+        if not send_data.text:
+            raise HTTPException(status_code=502, detail="Make.com returned an empty response")
+        return send_data.json()
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=500, detail=str(e))
