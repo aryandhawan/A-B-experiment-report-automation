@@ -41,6 +41,7 @@ METRIC_NAME_LOOKUP = {
     "fact__2CdtstbQKjRkHAsLHn8XqC": "New Users",
     "fact__2CdtsvWMWvp5d3XxzeehZA": "Returning Users",
     "fact__2CdzbXNcTWmYBiuyDYjJit": "Checkout Completion Rate",
+    "fact__2Ccd5jZiV2YeqJecP9BhiT": "Not Relevant Metric",
 }
 
 
