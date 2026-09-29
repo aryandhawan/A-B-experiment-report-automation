@@ -11,7 +11,17 @@ load_dotenv()
 @tool
 def get_experiment_details(experiment_name: str) -> ExperimentResult:
     """
-    Fetches and parses the results for a specific experiment.
+    Look up a specific A/B test experiment by name and return its full results —
+    variation performance, metrics (Conversion, Revenue Per Visitor, AOV), and
+    confidence levels.
+
+    Call this whenever the user asks about a specific experiment's results, numbers,
+    or performance, or asks to see/pull up/check an experiment by name.
+
+    experiment_name must be the exact experiment name as it appears in GrowthBook —
+    the user will typically copy-paste it directly from their dashboard. Do not
+    guess, abbreviate, or partially match a name; pass it through exactly as given.
+
     """
     all_experiments = []
     offset = 0
@@ -51,7 +61,15 @@ def get_experiment_details(experiment_name: str) -> ExperimentResult:
 @tool
 def send_to_make(experiment_result: ExperimentResult):
     """
-    Sends the experiment result to a Make.com webhook.
+   Sends a fetched experiment's results to the Make.com automation, which generates
+    a formatted report and exports it to Google Slides.
+
+    Only call this when the user explicitly asks to generate, create, export, or
+    build a report/slides/presentation for an experiment — not for a general
+    question about the experiment's numbers. This tool requires an ExperimentResult
+    that has already been fetched — do not call it before get_experiment_details has
+    returned real data for the relevant experiment.
+    
     """
     make_webhook_url = os.getenv("MAKE_WEBHOOK_URL")
     if not make_webhook_url:
