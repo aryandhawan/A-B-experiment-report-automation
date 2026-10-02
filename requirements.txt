@@ -12,3 +12,7 @@ google-cloud-storage
 seaborn
 langchain-core
 pymupdf4llm
+langchain-postgres
+langchain-openai
+psycopg[binary,pool]
+langchain-community
