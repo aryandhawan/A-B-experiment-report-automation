@@ -2,6 +2,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 import os
 import requests
 from langchain.messages import ToolMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableWithMessageHistory
+from langchain_community.chat_message_histories import SQLChatMessageHistory
 from pydantic import BaseModel
 from typing import Optional
 from fastapi import FastAPI, HTTPException
@@ -17,7 +19,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):   
     messages: list[Message]
-
+    thread_id: str
 
 model=ChatGoogleGenerativeAI(
     model="gemini-3.8-flash",
@@ -29,8 +31,16 @@ def build_human_message(user_message: str) -> HumanMessage:
 
 @app.post("/chat")
 async def chat(chat_request: ChatRequest):
+    thread_id=chat_request.thread_id
+
+    history = SQLChatMessageHistory(
+        session_id=thread_id,
+        connection="postgresql+psycopg://postgres:Aryan2006%@localhost/automation",
+    )
+    latest_user_message = chat_request.messages[-1].content
+
     messages=[
-        SystemMessage(content="""You are the AI assistant for [Client]'s A/B testing report system. This is a conversational chat interface, not a one-shot report generator — you talk with the team back and forth about their experiment results, the same way a colleague would, remembering what's been said earlier in the session.
+        SystemMessage(content="""You are the AI assistant for Geeks of Digital's A/B testing report system. This is a conversational chat interface, not a one-shot report generator — you talk with the team back and forth about their experiment results, the same way a colleague would, remembering what's been said earlier in the session.
 
     You help the team understand their experiment results and have a natural conversation about them — you don't generate new analysis from scratch each time.
 
@@ -53,7 +63,7 @@ async def chat(chat_request: ChatRequest):
     - If a report is present in context, ground your suggestions directly in that report's actual results — which variation won, which metrics moved and by how much, and where confidence was low. E.g., if AOV rose but conversion didn't, suggest concrete next tests or rollout options that reflect that specific tradeoff.
     - If no report is present, treat it as a general conversation — you can still give solid, practical A/B testing or CRO advice, just without pretending it's tied to data you don't have.
     - Keep suggestions concrete and actionable: a specific next test to run, a segment to check, a rollout decision to make — not generic best-practice filler"""),
-
+    *history.messages, 
     build_human_message(chat_request.messages[-1].content),
     ]
 
@@ -82,7 +92,14 @@ async def chat(chat_request: ChatRequest):
 
             messages.append(ToolMessage(content=str(result), tool_call_id=tool_call["id"]))
 
-        response = tool_model.invoke(messages) 
-
+        response = tool_model.invoke(messages)
     final_reply = response.content
+
+    last_message = chat_request.messages[-1]
+    if last_message.role != "user":
+        raise ValueError(f"Expected last message to be from user, got role={last_message.role}")
+
+    history.add_user_message(last_message.content)
+    history.add_ai_message(final_reply)  
+
     return final_reply
