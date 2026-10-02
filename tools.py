@@ -92,5 +92,5 @@ def send_to_make(experiment_result: ExperimentResult):
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
-    result = get_experiment_details.invoke({"experiment_name": "Steam Mop US - Checkout Split Test"})
+    result = get_experiment_details.invoke({"experiment_name": "FLS US: Flip Homepage Design As Ecommerce Page - 86ex6t6nj"})
     send_to_make.invoke({"experiment_result": result})
