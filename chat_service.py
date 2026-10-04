@@ -6,12 +6,12 @@ from langchain_core.runnables import RunnableWithMessageHistory
 from langchain_community.chat_message_histories import SQLChatMessageHistory
 from pydantic import BaseModel
 from typing import Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException,Request
 from dotenv import load_dotenv
 from tools import get_experiment_details, send_to_make
+import asyncpg
+from contextlib import asynccontextmanager
 load_dotenv()  
-
-app=FastAPI()
 
 class Message(BaseModel):
     role: str
@@ -21,6 +21,14 @@ class ChatRequest(BaseModel):
     messages: list[Message]
     thread_id: str
 
+class ThreadSummary(BaseModel):
+    thread_id: str
+    name: str
+    updated_at: str
+
+class RenameRequest(BaseModel):
+    name: str
+
 model=ChatGoogleGenerativeAI(
     model="gemini-3.8-flash",
     api_key=os.getenv("GOOGLE_API_KEY"),
@@ -29,8 +37,21 @@ model=ChatGoogleGenerativeAI(
 def build_human_message(user_message: str) -> HumanMessage:
     return HumanMessage(content=user_message)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.db_pool = await asyncpg.create_pool(
+        dsn="postgresql://postgres:Aryan2006%@localhost/automation",
+        min_size=1,
+        max_size=10,
+    )
+    yield
+    await app.state.db_pool.close()
+
+app=FastAPI()
+app.router.lifespan_context = lifespan
+
 @app.post("/chat")
-async def chat(chat_request: ChatRequest):
+async def chat(chat_request: ChatRequest, request: Request):
     thread_id=chat_request.thread_id
 
     history = SQLChatMessageHistory(
@@ -103,3 +124,22 @@ async def chat(chat_request: ChatRequest):
     history.add_ai_message(final_reply)  
 
     return final_reply
+
+
+@app.get("/threads",response_model=list[ThreadSummary])
+async def get_threads(request: Request):
+    rows = await request.app.state.db_pool.fetch(
+        "SELECT thread_id, name, updated_at FROM threads ORDER BY updated_at DESC"
+    )
+    return [dict(row) for row in rows]
+
+
+@app.patch("/threads/{thread_id}")
+async def rename_thread(thread_id: str, body: RenameRequest,request: Request):
+    result = await request.app.state.db_pool.execute(
+        "UPDATE threads SET name = $1, updated_at = now() WHERE thread_id = $2",
+        body.name, thread_id,
+    )
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Thread not found")
+    return {"thread_id": thread_id, "name": body.name}
