@@ -16,3 +16,4 @@ langchain-postgres
 langchain-openai
 psycopg[binary,pool]
 langchain-community
+asyncpg
