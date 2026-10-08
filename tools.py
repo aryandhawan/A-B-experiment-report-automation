@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException
 import requests
+import json
 from dotenv import load_dotenv
 import os
 from langchain.tools import tool
@@ -51,8 +52,16 @@ def get_experiment_details(experiment_name: str) -> ExperimentResult:
                         headers=headers
                     )
         response.raise_for_status()
-            
-        result = parse_experiment_result(response.json())
+
+        raw_result = response.json()
+        # DEBUG: dump the raw GrowthBook payload so we can see exactly what
+        # it sends per metric (e.g. why some show as untracked/no data).
+        # Remove once the metric-tracking issue is sorted out.
+        print("=== DEBUG: raw GrowthBook /results response ===")
+        print(json.dumps(raw_result, indent=2))
+        print("=== END DEBUG ===")
+
+        result = parse_experiment_result(raw_result)
         return result
     
     except requests.exceptions.RequestException as e:
