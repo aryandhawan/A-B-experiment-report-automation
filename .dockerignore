@@ -1,0 +1,15 @@
+venv/
+.venv/
+node_modules/
+.git/
+.env*
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+.vscode/
+.idea/
+frontend/
+dockerfile
+Dockerfile
+.dockerignore
