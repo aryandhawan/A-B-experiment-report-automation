@@ -5,12 +5,9 @@ langchain-google-genai
 langchain-groq
 pydantic
 python-dotenv
-pyyaml
 requests
 pymupdf
-matplotlib
 google-cloud-storage
-seaborn
 langchain-core
 pymupdf4llm
 langchain-postgres
@@ -18,3 +15,8 @@ langchain-openai
 psycopg[binary,pool]
 langchain-community
 asyncpg
+google-auth
+google-genai
+groq
+google-api-core
+sqlalchemy

@@ -1,6 +1,5 @@
 from fastapi import FastAPI, HTTPException
 import requests
-import json
 from dotenv import load_dotenv
 import os
 from langchain.tools import tool
@@ -54,18 +53,26 @@ def get_experiment_details(experiment_name: str) -> ExperimentResult:
         response.raise_for_status()
 
         raw_result = response.json()
-        # DEBUG: dump the raw GrowthBook payload so we can see exactly what
-        # it sends per metric (e.g. why some show as untracked/no data).
-        # Remove once the metric-tracking issue is sorted out.
-        print("=== DEBUG: raw GrowthBook /results response ===")
-        print(json.dumps(raw_result, indent=2))
-        print("=== END DEBUG ===")
-
         result = parse_experiment_result(raw_result)
         return result
     
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+class WebhookNotSentError(Exception):
+    """The request definitely never reached Make (DNS/refused/connect-phase timeout) -
+    safe to retry, nothing was delivered."""
+
+
+class WebhookDeliveryUncertainError(Exception):
+    """The request may have reached Make before we stopped waiting for a response
+    (e.g. it timed out while we were reading the reply) - NOT safe to blindly retry."""
+
+
+class WebhookFailedError(Exception):
+    """Make received the request and returned an error response - safe to retry,
+    the call definitely completed (with a failure)."""
+
 
 @tool
 def send_to_make(experiment_result: ExperimentResult):
@@ -94,11 +101,39 @@ def send_to_make(experiment_result: ExperimentResult):
     }
 
     try:
-        response = requests.post(make_webhook_url, json=payload)
+        response = requests.post(make_webhook_url, json=payload, timeout=(15, 15))
         response.raise_for_status()
-        print(f"Successfully sent experiment result to Make.com: {response.status_code}")
+        # Returned to the LLM as the tool result - gives it the experiment name
+        # so it can confirm back to the user which file was created.
+        return (
+            f"The PPT report was created successfully and saved to your Google Drive "
+            f"with the name '{experiment_result.experiment_name}'."
+        )
+    except requests.exceptions.ConnectTimeout as e:
+        # Timed out during the TCP/TLS handshake - no bytes of our request
+        # reached Make.
+        raise WebhookNotSentError(f"Timed out connecting to Make.com: {e}") from e
+    except requests.exceptions.ConnectionError as e:
+        # DNS failure, connection refused, etc. - the request was never sent.
+        raise WebhookNotSentError(f"Could not connect to Make.com: {e}") from e
+    except requests.exceptions.ReadTimeout as e:
+        # The connection was established and the request was sent, but no
+        # response arrived in time - Make may have received and even
+        # processed it; we just don't know.
+        raise WebhookDeliveryUncertainError(
+            f"Make.com did not respond within the timeout; delivery is unconfirmed: {e}"
+        ) from e
+    except requests.exceptions.HTTPError as e:
+        # We got a real response, so the request definitely arrived - Make is
+        # just reporting a failure.
+        raise WebhookFailedError(f"Make.com returned an error response: {e}") from e
     except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # Any other transport-level failure (e.g. connection dropped mid-read).
+        # We can't tell whether Make received the request, so be conservative
+        # rather than assume it's safe to retry.
+        raise WebhookDeliveryUncertainError(
+            f"Unexpected error talking to Make.com; delivery is unconfirmed: {e}"
+        ) from e
 
 if __name__ == "__main__":
     result = get_experiment_details.invoke({"experiment_name": "FLS US: Flip Homepage Design As Ecommerce Page - 86ex6t6nj"})
