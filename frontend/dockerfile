@@ -1,0 +1,29 @@
+# ---------- Stage 1: build ----------
+FROM node:24-alpine AS build
+WORKDIR /app
+
+# Dependencies first, so this layer is cached until package files change
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+# Public build-time config (baked into the JS bundle, never put secrets here)
+ARG VITE_API_URL
+ARG VITE_GOOGLE_CLIENT_ID
+ARG VITE_USE_MOCK=false
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID \
+    VITE_USE_MOCK=$VITE_USE_MOCK
+
+RUN npm run build
+
+
+FROM nginx:alpine
+
+# nginx's entrypoint substitutes env vars in templates into /etc/nginx/conf.d/
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+
+ENV PORT=8080
+EXPOSE 8080
